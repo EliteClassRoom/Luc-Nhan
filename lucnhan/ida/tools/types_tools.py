@@ -314,8 +314,9 @@ def _modify_struct_ida9(
         udm.type = pad_tif
         # ``add_udm`` reports failure; without checking it the tool claimed a
         # resize even when the field was rejected and the size never moved.
-        if not tif.add_udm(udm):
-            return f"Failed to resize '{name}' from {current} to {new_size}"
+        err = tif.add_udm(udm)
+        if err != TERR_OK:
+            return f"Failed to resize '{name}' from {current} to {new_size} (error code {err})"
         actual = tif.get_size()
         if actual != new_size:
             return f"Resized '{name}' from {current} to {actual} (requested {new_size})"

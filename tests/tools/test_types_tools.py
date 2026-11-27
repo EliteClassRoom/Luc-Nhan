@@ -748,5 +748,25 @@ class TestApplyTypeToVariableDecompileFailure(unittest.TestCase):
         self.assertIsInstance(ctx.exception.__cause__, AttributeError)
 
 
+class TestResizeStructStatus(unittest.TestCase):
+    """``add_udm`` returns a TERR_* code: 0 (TERR_OK) means success."""
+
+    def _resize(self, add_udm_status: int, size_after: int) -> str:
+        tif = MagicMock()
+        tif.get_size.side_effect = [4, size_after]
+        tif.add_udm.return_value = add_udm_status
+        with (
+            patch.object(types_tools, "_get_struct_tinfo", return_value=tif),
+            patch.object(types_tools.ida_typeinf, "TERR_OK", 0, create=True),
+        ):
+            return types_tools._modify_struct_ida9("S", "resize", "", "", "", -1, "", 8)
+
+    def test_accepted_padding_reports_resize(self):
+        self.assertEqual(self._resize(0, 8), "Resized 'S' from 4 to 8")
+
+    def test_rejected_padding_reports_failure(self):
+        self.assertIn("Failed to resize", self._resize(-1, 4))
+
+
 if __name__ == "__main__":
     unittest.main()
