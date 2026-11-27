@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
 import zipfile
 from dataclasses import dataclass
 from datetime import UTC
@@ -179,43 +180,42 @@ def export_workspace(
     # Write beside the target and move it into place: exporting over an
     # earlier bundle used to truncate it before the first record was
     # serialized, so a failure left neither the old nor a usable new file.
-    temp_path = output_path.with_name(f"{output_path.name}.tmp")
-    temp_path.unlink(missing_ok=True)
-    with zipfile.ZipFile(temp_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        # Write manifest first
-        manifest_json = json.dumps(
-            {
-                "schema_version": manifest.schema_version,
-                "scope": manifest.scope,
-                "export_mode": manifest.export_mode,
-                "origin_memory_id": manifest.origin_memory_id,
-                "exported_at": manifest.exported_at,
-                "files": [
-                    {
-                        "name": f.name,
-                        "sha256": f.sha256,
-                        "uncompressed_size": f.uncompressed_size,
-                        "record_count": f.record_count,
-                    }
-                    for f in manifest.files
-                ],
-                "record_counts": dict(manifest.record_counts),
-            },
-            separators=(",", ":"),
-            ensure_ascii=False,
-        )
-        zf.writestr("manifest.json", manifest_json)
-
-        # Write record files
-        for name, lines_bytes in record_files.items():
-            content = b"\n".join(lines_bytes) + b"\n"
-            zf.writestr(name, content)
-
-        # Write MEMORY.md
-        if paths.markdown.exists():
-            zf.writestr("MEMORY.md", paths.markdown.read_bytes())
-
-    os.replace(temp_path, output_path)
+    # Unique sibling name: two exports to the same target must not share a temp.
+    fd, temp_name = tempfile.mkstemp(dir=output_path.parent, prefix=f"{output_path.name}.", suffix=".tmp")
+    os.close(fd)
+    temp_path = Path(temp_name)
+    manifest_json = json.dumps(
+        {
+            "schema_version": manifest.schema_version,
+            "scope": manifest.scope,
+            "export_mode": manifest.export_mode,
+            "origin_memory_id": manifest.origin_memory_id,
+            "exported_at": manifest.exported_at,
+            "files": [
+                {
+                    "name": f.name,
+                    "sha256": f.sha256,
+                    "uncompressed_size": f.uncompressed_size,
+                    "record_count": f.record_count,
+                }
+                for f in manifest.files
+            ],
+            "record_counts": dict(manifest.record_counts),
+        },
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    try:
+        with zipfile.ZipFile(temp_path, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("manifest.json", manifest_json)
+            for name, lines_bytes in record_files.items():
+                zf.writestr(name, b"\n".join(lines_bytes) + b"\n")
+            if paths.markdown.exists():
+                zf.writestr("MEMORY.md", paths.markdown.read_bytes())
+        os.replace(temp_path, output_path)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
 
     return BundleExportResult(
         bundle_path=output_path,
