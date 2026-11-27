@@ -217,6 +217,20 @@ class TestRunPrompt(unittest.TestCase):
         agent_loop.submit_user_answer.assert_any_call("no")
         agent_loop.submit_user_answer.assert_called_with("")
 
+    def test_plan_rejection_followup_is_cancelled(self):
+        # Answering the "regenerate?" follow-up with "" is plan feedback, so the
+        # plan regenerated and was denied again until the outer timeout.
+        from lucnhan.agent.turn import TurnEvent
+
+        agent_loop = MagicMock()
+        ctrl = _FakeController()
+        ctrl._set_events(
+            [TurnEvent.user_question("Plan rejected.", ["Regenerate", "Cancel"], tool_call_id="plan_reject")],
+            agent_loop=agent_loop,
+        )
+        run_prompt(ctrl, "test prompt")
+        agent_loop.submit_user_answer.assert_called_with("cancel")
+
     def test_on_agent_finished_called_on_error(self):
         ctrl = _FakeController()
         ctrl.start_agent = lambda p: None

@@ -166,7 +166,7 @@ def run_prompt(
                 if exit_code in (EXIT_SUCCESS, EXIT_TOOL_FAILURE):
                     exit_code = EXIT_APPROVAL_REQUIRED
                 # Unblock the agent so it does not hang on approval queues.
-                _auto_deny_approval(runner, event.type)
+                _auto_deny_approval(runner, event.type, event.tool_call_id)
             elif event.type in _PASS_THROUGH_EVENT_TYPES:
                 # GLM reasoning/recovery events pass through without
                 # mutating final_text, errors, status, or exit_code.
@@ -197,7 +197,7 @@ def run_prompt(
     )
 
 
-def _auto_deny_approval(runner: Any, event_type: TurnEventType) -> None:
+def _auto_deny_approval(runner: Any, event_type: TurnEventType, tool_call_id: str | None = None) -> None:
     """Auto-deny an approval event so the agent does not deadlock.
 
     Called from the event-drain loop (NOT from the agent thread),
@@ -224,6 +224,8 @@ def _auto_deny_approval(runner: Any, event_type: TurnEventType) -> None:
             log_debug(f"Headless auto-deny approval failed: {exc}")
     elif event_type == TurnEventType.USER_QUESTION:
         try:
-            agent_loop.submit_user_answer("")
+            # "" on the plan-rejection follow-up is feedback and regenerates the
+            # plan, which is denied again: an endless loop. Cancel it instead.
+            agent_loop.submit_user_answer("cancel" if tool_call_id == "plan_reject" else "")
         except Exception as exc:
             log_debug(f"Headless auto-answer user_question failed: {exc}")
