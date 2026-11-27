@@ -373,6 +373,10 @@ class ToolRegistry:
                     f"Tool {tool_name} timed out after {lock_wait}s waiting for the mutation lock",
                     tool_name=tool_name,
                 )
+            if cancel_event is not None and cancel_event.is_set():
+                # Cancelled while queued: the user no longer wants this write.
+                self._mutate_lock.release()
+                raise ToolError(f"Tool {tool_name} cancelled before it started", tool_name=tool_name)
             depth = getattr(_mutation_depth, "depth", 0)
             _mutation_depth.depth = depth + 1
             try:

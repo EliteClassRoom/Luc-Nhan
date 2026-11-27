@@ -344,6 +344,45 @@ class TestMutatingCallsAreSerialized(unittest.TestCase):
         self.assertEqual(registry.execute_coerced("queued", {}), "queued")
         holder.join(timeout=5)
 
+    def test_cancel_while_queued_skips_the_write(self) -> None:
+        """A mutator cancelled while waiting for the lock must not run afterwards."""
+        import threading
+        import time
+
+        started = threading.Event()
+        ran: list[str] = []
+
+        def slow(**_: object) -> str:
+            started.set()
+            time.sleep(0.3)
+            return "slow"
+
+        registry = ToolRegistry()
+        registry.register(ToolDefinition(name="slow", description="", parameters=[], handler=slow, mutating=True))
+        registry.register(
+            ToolDefinition(
+                name="queued", description="", parameters=[], handler=lambda **_: ran.append("x"), mutating=True
+            )
+        )
+        cancel = threading.Event()
+
+        def call_queued() -> None:
+            try:
+                registry.execute_coerced("queued", {}, cancel_event=cancel)
+            except Exception:
+                pass
+
+        holder = threading.Thread(target=registry.execute_coerced, args=("slow", {}))
+        holder.start()
+        self.assertTrue(started.wait(5))
+        queued = threading.Thread(target=call_queued)
+        queued.start()
+        time.sleep(0.05)
+        cancel.set()
+        holder.join(timeout=5)
+        queued.join(timeout=5)
+        self.assertEqual(ran, [])
+
     def test_timed_out_mutation_drops_cached_reads(self) -> None:
         """An abandoned mutating handler keeps running, so cached reads go stale."""
         import time
