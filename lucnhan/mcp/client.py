@@ -440,9 +440,9 @@ class MCPClient:
         server_params = StdioServerParameters(
             command=self.config.command,
             args=self.config.args,
-            # Merge with the inherited environment: passing only the configured
-            # mapping drops PATH/SYSTEMROOT, so ``command`` no longer resolves.
-            env={**os.environ, **self.config.env} if self.config.env else None,
+            # The SDK merges these over its own allowlist (PATH, SYSTEMROOT, ...);
+            # merging os.environ here would hand every API key to the server.
+            env=self.config.env or None,
         )
 
         # Handshake is bounded by the per-server configured timeout — the

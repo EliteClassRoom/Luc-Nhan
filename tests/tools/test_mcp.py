@@ -760,3 +760,28 @@ class TestStopAllBudgetsTheJoin(unittest.TestCase):
         self.assertEqual(len(seen), 2)
         self.assertAlmostEqual(seen[0], _STOP_ALL_BUDGET_SECONDS, places=1)
         self.assertLess(seen[1], seen[0])
+
+
+class TestServerEnvironment(unittest.TestCase):
+    def test_configured_env_does_not_leak_parent_secrets(self):
+        """Only the configured overrides go to the SDK, which adds its own
+        PATH/SYSTEMROOT allowlist; the parent's API keys must not follow."""
+        import asyncio
+        from unittest.mock import patch
+
+        seen = []
+
+        def fake_stdio_client(params, errlog=None):
+            seen.append(params)
+            raise RuntimeError("stop")
+
+        client = MCPClient(MCPServerConfig(name="s", command="cmd", env={"FOO": "bar"}))
+        with (
+            patch.dict(os.environ, {"ANTHROPIC_API_KEY": "secret"}),
+            patch("mcp.client.stdio.stdio_client", fake_stdio_client),
+        ):
+            try:
+                asyncio.run(client._async_main())
+            except RuntimeError:
+                pass
+        self.assertEqual(seen[0].env, {"FOO": "bar"})
