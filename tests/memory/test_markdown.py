@@ -144,7 +144,7 @@ class TestMemoryProjector:
 
         content = paths.markdown.read_text(encoding="utf-8")
         assert "Uses RC4" in content
-        assert "Caf" in content
+        assert "Caf\xe9 owner." in content
         store.close()
 
     def test_project_preserves_unmanaged_edits(self, tmp_path: Path) -> None:

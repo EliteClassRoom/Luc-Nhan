@@ -186,8 +186,16 @@ def _read_bounded_regular_utf8(path: Path, *, default: str = "# Memory\n") -> st
     if stat.st_size > MEMORY_MARKDOWN_MAX_BYTES:
         raise ManagedRegionError(f"MEMORY.md exceeds {MEMORY_MARKDOWN_MAX_BYTES} bytes: {stat.st_size}")
     # MEMORY.md is hand-edited too, and a legacy Windows editor writes
-    # cp1252 — one accented byte must not break every projection.
-    return path.read_text(encoding="utf-8", errors="replace")
+    # cp1252. Decode it as such rather than with U+FFFD: the projector writes
+    # the text back, so a lossy decode would destroy the user's notes.
+    raw = path.read_bytes()
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        try:
+            return raw.decode("cp1252")
+        except UnicodeDecodeError:
+            return raw.decode("latin-1")
 
 
 def _atomic_replace_regular_file(path: Path, content: str) -> None:
