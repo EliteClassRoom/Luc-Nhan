@@ -103,6 +103,39 @@ class TestBackup:
         finally:
             conn.close()
 
+    def test_restore_from_the_rolling_slot_keeps_its_contents(self, tmp_path: Path) -> None:
+        """Restoring the .pre-restore.bak itself must not overwrite it first."""
+        store, paths, mid = _create_workspace(tmp_path)
+        backup_dir = tmp_path / "backups"
+        result = create_backup(paths, mid, backup_dir)
+        store.close()
+        restore_from_backup(result.backup_path, paths, mid, migration_backup_dir=backup_dir).close()
+        keep = paths.database.with_name(paths.database.name + ".pre-restore.bak")
+
+        restored = restore_from_backup(keep, paths, mid, migration_backup_dir=backup_dir)
+        try:
+            assert len(restored.list_facts()) == 1
+        finally:
+            restored.close()
+
+    def test_restore_over_a_corrupt_database_still_runs(self, tmp_path: Path) -> None:
+        """A damaged target is why one restores; parking it must not abort."""
+        store, paths, mid = _create_workspace(tmp_path)
+        backup_dir = tmp_path / "backups"
+        result = create_backup(paths, mid, backup_dir)
+        store.close()
+        for suffix in ("-wal", "-shm"):
+            paths.database.with_name(paths.database.name + suffix).unlink(missing_ok=True)
+        paths.database.write_bytes(b"not a sqlite database" * 100)
+
+        restored = restore_from_backup(result.backup_path, paths, mid, migration_backup_dir=backup_dir)
+        try:
+            assert len(restored.list_facts()) == 1
+        finally:
+            restored.close()
+        keep = paths.database.with_name(paths.database.name + ".pre-restore.bak")
+        assert keep.read_bytes().startswith(b"not a sqlite")
+
     def test_backup_missing_db_raises(self, tmp_path: Path) -> None:
         mid = new_memory_id()
         locator = MemoryLocator(tmp_path / "memory")

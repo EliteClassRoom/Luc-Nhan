@@ -168,9 +168,34 @@ def verify_backup(result: BackupResult, owner_memory_id: str) -> None:
 
 
 def _preserve_for_restore(database: Path) -> Path:
-    """Copy *database* to ``<name>.pre-restore.bak`` (single rolling slot)."""
+    """Snapshot *database* to ``<name>.pre-restore.bak`` (single rolling slot).
+
+    Uses the SQLite backup API, not a file copy: a WAL-mode database keeps
+    committed rows in ``-wal`` until checkpoint, which a byte copy misses.
+    A damaged database (the usual reason to restore) can make the API fail;
+    then fall back to copying the raw bytes, ``-wal``/``-shm`` included.
+    """
     keep = database.with_name(database.name + ".pre-restore.bak")
-    shutil.copy2(database, keep)
+    # Sidecars from an earlier park belong to an older copy; replaying them
+    # onto this one would corrupt it.
+    for suffix in ("-wal", "-shm"):
+        keep.with_name(keep.name + suffix).unlink(missing_ok=True)
+    try:
+        src = sqlite3.connect(str(database))
+        try:
+            dst = sqlite3.connect(str(keep))
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+        finally:
+            src.close()
+    except sqlite3.Error:
+        shutil.copy2(database, keep)
+        # Only the WAL carries data; SQLite rebuilds -shm.
+        wal = database.with_name(database.name + "-wal")
+        if wal.exists():
+            shutil.copy2(wal, keep.with_name(keep.name + "-wal"))
     return keep
 
 
@@ -205,8 +230,13 @@ def restore_from_backup(
 
     # A restore destroys whatever the target holds, and nothing else keeps a
     # copy of it, so park the current database beside the target first.
-    if target_paths.database.exists():
+    keep = target_paths.database.with_name(target_paths.database.name + ".pre-restore.bak")
+    # Restoring from the rolling slot itself must not overwrite it first.
+    if target_paths.database.exists() and backup_path.resolve() != keep.resolve():
         _preserve_for_restore(target_paths.database)
+        # Parked, so drop it: a damaged file would make ``create`` below fail.
+        for suffix in ("", "-wal", "-shm"):
+            target_paths.database.with_name(target_paths.database.name + suffix).unlink(missing_ok=True)
 
     # Create target workspace and copy data
     target_store = WorkspaceStore.create(target_paths, owner_memory_id=owner_memory_id)
