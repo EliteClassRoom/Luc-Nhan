@@ -812,5 +812,14 @@ class _SucceedAfterFirstFailTools:
         return "ok"
 
 
+class TestParseReadFileOutput(unittest.TestCase):
+    def test_empty_existing_file_is_restorable(self):
+        from lucnhan.agent.mutation import _parse_read_file_output
+
+        # ``read_file_raw`` returns "" for a zero-byte file and "Error: ..." when missing.
+        self.assertEqual(_parse_read_file_output(""), (True, "", False))
+        self.assertEqual(_parse_read_file_output("Error: not found")[0], False)
+
+
 if __name__ == "__main__":
     unittest.main()

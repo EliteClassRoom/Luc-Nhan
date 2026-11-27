@@ -312,8 +312,11 @@ def _parse_read_file_output(raw: Any) -> tuple[bool, str, bool]:
     * ``(False, "", False)``    — file does not exist or read failed; the
       reverse record must be non-reversible since there is nothing to restore.
     """
-    if not isinstance(raw, str) or not raw:
+    if not isinstance(raw, str):
         return False, "", False
+    if not raw:
+        # A missing file reads as "Error: ...", so "" is an existing empty file.
+        return True, "", False
     if raw.startswith(_TOO_LARGE_MARKER):
         return True, "", True
     if raw.endswith(_REGISTRY_TRUNCATION_MARKER):
