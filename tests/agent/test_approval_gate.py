@@ -393,3 +393,15 @@ class TestDoubleGate(unittest.TestCase):
         self.assertEqual(len(approvals), 1)
         self.assertEqual(executed, [])
         self.assertIn("Mutation denied", tr.content)
+
+    def test_mutation_after_denial_is_asked_again(self):
+        executed: list[str] = []
+        loop = self._make_loop(self._registry(executed, requires_approval=False))
+        for i in range(2):
+            tc = ToolCall(id=f"call_again_{i}", name="gated_tool", arguments={"code": str(i)})
+            events, _tr = _drain_generator_with_return(
+                loop._execute_single_tool(tc), on_first_yield=lambda: loop._tool_approval_queue.put("deny")
+            )
+            approvals = [e for e in events if e.type == TurnEventType.TOOL_APPROVAL_REQUEST]
+            self.assertEqual(len(approvals), 1, f"call {i} must be asked")
+        self.assertEqual(executed, [])
