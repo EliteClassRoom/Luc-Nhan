@@ -403,6 +403,12 @@ class TestApiBaseValidation(unittest.TestCase):
         self.assertIn("whitespace", api_base_problem("https://a.test/v 1") or "")
         self.assertIn("not a string", api_base_problem(7) or "")
 
+    def test_problem_never_echoes_the_value(self):
+        from lucnhan.core.config import api_base_problem
+
+        self.assertNotIn("s3cret", api_base_problem("https://u:s3cret@host/v1") or "")
+        self.assertNotIn("s3cret", api_base_problem("ftp://s3cret/v1") or "")
+
     def test_validate_reports_and_trims(self):
         config = LucNhanConfig()
         config.provider.api_base = "  https://api.example.com/v1  "

@@ -111,23 +111,25 @@ def api_base_problem(value: object) -> str | None:
     absolute http(s) URL with a host: ``requests`` (and every SDK) fails with
     an opaque message otherwise, and a ``user:pass@`` form is sent verbatim.
     """
+    # Messages never echo the value: it may hold a key or user:pass pair,
+    # and these strings end up in logs and the settings dialog.
     if not isinstance(value, str):
-        return f"api_base {value!r} is not a string"
+        return f"api_base is not a string ({type(value).__name__})"
     text = value.strip()
     if not text:
         return None
     if any(ch.isspace() for ch in text):
-        return f"api_base {value!r} contains whitespace"
+        return "api_base contains whitespace"
     try:
         parsed = urlparse(text)
-    except ValueError as exc:
-        return f"api_base {value!r} is not a URL: {exc}"
+    except ValueError:
+        return "api_base is not a URL"
     if parsed.scheme not in ("http", "https"):
-        return f"api_base {value!r} must start with http:// or https://"
+        return "api_base must start with http:// or https://"
     if not parsed.hostname:
-        return f"api_base {value!r} has no host"
+        return "api_base has no host"
     if parsed.username or parsed.password:
-        return f"api_base {value!r} carries user:pass credentials"
+        return "api_base carries user:pass credentials"
     return None
 
 
