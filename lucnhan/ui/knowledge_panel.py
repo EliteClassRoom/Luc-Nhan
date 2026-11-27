@@ -229,7 +229,8 @@ class KnowledgePanel(QWidget):
         ent = counts.get("entities", 0)
         rel = counts.get("relations", 0)
         notes = counts.get("notes", 0)
-        self._counts_label.setText(f"{mem} memories / {ent} entities / {rel} relations / {notes} notes")
+        self._counts_text = f"{mem} memories / {ent} entities / {rel} relations / {notes} notes"
+        self._counts_label.setText(self._counts_text)
 
     def set_disabled_message(self, message: str) -> None:
         """Render an empty-state placeholder in the table area."""
@@ -384,6 +385,8 @@ class KnowledgePanel(QWidget):
         self._table.setRowCount(len(self._visible_rows))
         if total > _MAX_RENDERED_ROWS:
             self._counts_label.setText(f"showing {_MAX_RENDERED_ROWS} of {total} — narrow the filter to see more")
+        elif getattr(self, "_counts_text", None):
+            self._counts_label.setText(self._counts_text)
         for row, item in enumerate(self._visible_rows):
             kind_cell = QTableWidgetItem(item.kind)
             id_cell = QTableWidgetItem(f"{item.id}\n{item.title}")
