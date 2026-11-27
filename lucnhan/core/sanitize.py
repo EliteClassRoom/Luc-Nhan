@@ -183,9 +183,14 @@ def _replace_normalized(text: str, pattern: re.Pattern[str], replacement: str = 
     valid; the surrounding original bytes are preserved verbatim.
     """
     normalized = _normalize_homoglyphs(text)
-    for m in reversed(list(pattern.finditer(normalized))):
-        text = text[: m.start()] + replacement + text[m.end() :]
-    return text
+    parts: list[str] = []
+    pos = 0
+    for m in pattern.finditer(normalized):
+        parts.append(text[pos : m.start()])
+        parts.append(replacement)
+        pos = m.end()
+    parts.append(text[pos:])
+    return "".join(parts)
 
 
 def strip_injection_markers(text: str) -> str:
