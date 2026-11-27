@@ -115,7 +115,7 @@ def _int_or(value: Any, default: int) -> int:
     """Coerce a persisted number, falling back to *default*."""
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
